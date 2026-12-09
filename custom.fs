@@ -470,14 +470,93 @@ variable reload-armed  0 reload-armed !   \ the modified buffer awaiting reload 
   search-dir @ search-do ;
 : sp-backspace  pat-back  sp-rebuild ;
 : sp-clear      0 patlen !  0 patpos !  0 word-boundary !  sp-rebuild ;
+
+\ ===== / ? search history (C-p / C-n) =====
+32 constant max-search-hist        \ history cap (default 32; changing it requires a restart)
+
+[undefined] search-hist [IF]
+variable search-hist       0 search-hist !       \ flat array: max-search-hist * /pat bytes
+variable search-hlens      0 search-hlens !      \ per-entry byte length
+variable search-hist-saved 0 search-hist-saved ! \ saved in-progress pattern
+variable nsearchhist       0 nsearchhist !       \ current number of entries
+[THEN]
+variable search-hist-saved-len 0 search-hist-saved-len !
+variable search-hist-i        -1 search-hist-i !   \ -1 = not browsing
+
+: search-hist-ensure
+  search-hist @ 0= if
+    max-search-hist /pat * allocate throw search-hist !
+    max-search-hist cells  allocate throw search-hlens !
+    /pat                   allocate throw search-hist-saved !
+  then ;
+
+\ push (addr len): skip empty / duplicate-of-last; drop the oldest when full
+: search-hist-push ( addr len -- )
+  { addr len }
+  search-hist-ensure
+  len 0= if exit then
+  len /pat 1- min { nlen }
+  nsearchhist @ 0> if
+    search-hlens @ nsearchhist @ 1- cells + @ nlen = if
+      addr nlen  search-hist @ nsearchhist @ 1- /pat * +  nlen compare 0= if exit then
+    then
+  then
+  nsearchhist @ max-search-hist >= if
+    max-search-hist 1- 0 ?do
+      search-hist @ i 1+ /pat * +  search-hist @ i /pat * +  /pat move
+      search-hlens @ i 1+ cells + @  search-hlens @ i cells + !
+    loop
+    max-search-hist 1- nsearchhist !
+  then
+  addr search-hist @ nsearchhist @ /pat * + nlen move
+  nlen search-hlens @ nsearchhist @ cells + !
+  1 nsearchhist +! ;
+
+\ replace pat with (addr len), then re-search from the start point (same as typing it)
+: search-hist-replace ( addr len -- )
+  { a u }
+  a pat u move
+  u patlen !   u patpos !
+  sp-rebuild ;
+
+: search-hist-recall ( i -- )
+  { hi }
+  search-hist @ hi /pat * +  search-hlens @ hi cells + @  search-hist-replace ;
+
+\ save the pattern being typed (on the first C-p)
+: search-hist-save-line
+  patlen @ /pat 1- min search-hist-saved-len !
+  pat search-hist-saved search-hist-saved-len @ move ;
+
+: search-hist-up
+  search-hist-ensure
+  search-hist-i @ -1 = if
+    search-hist-save-line
+    nsearchhist @ 1- search-hist-i !
+  else
+    search-hist-i @ 0> if -1 search-hist-i +! then
+  then
+  search-hist-i @ 0>= if search-hist-i @ search-hist-recall then ;
+
+: search-hist-down
+  search-hist-ensure
+  search-hist-i @ -1 = if exit then
+  search-hist-i @ nsearchhist @ 1- < if
+    1 search-hist-i +!
+    search-hist-i @ search-hist-recall
+  else
+    -1 search-hist-i !
+    search-hist-saved @ search-hist-saved-len @ search-hist-replace
+  then ;
+
 : search-input { c -- }        \ insert at cursor + incremental re-search from the start point
   c 32 >= if c pat-add-cp  sp-rebuild  then ;
 : cmd-search-cancel  search-start @ cursor !  mode-pop ;   \ ESC/Ctrl-C: back to the start point
-: cmd-search-accept  mode-pop ;                            \ Enter: stay at the match
+: cmd-search-accept  pat patlen @ search-hist-push  mode-pop ;   \ Enter: push history + stay at the match
 
 \ enter search (command mode)
-: cmd-search-fwd  pat-clear   1 search-dir !  cursor @ search-start !  mode-search mode-push ;
-: cmd-search-bwd  pat-clear  -1 search-dir !  cursor @ search-start !  mode-search mode-push ;
+: cmd-search-fwd  pat-clear   1 search-dir !  cursor @ search-start !  -1 search-hist-i !  mode-search mode-push ;
+: cmd-search-bwd  pat-clear  -1 search-dir !  cursor @ search-start !  -1 search-hist-i !  mode-search mode-push ;
 
 \ get the word under the cursor (copied into the contiguous buffer cw-buf; 0 0 if empty)
 create cw-buf 64 allot
@@ -4340,7 +4419,9 @@ variable em-off 0 em-off !
   key-ctrl-u ['] sp-kill-start     mode-search bind-mode
   key-ctrl-w ['] sp-kill-word      mode-search bind-mode
   key-ctrl-y ['] sp-yank           mode-search bind-mode
-  key-ctrl-l ['] sp-clear          mode-search bind-mode ;
+  key-ctrl-l ['] sp-clear          mode-search bind-mode
+  key-ctrl-n ['] search-hist-down  mode-search bind-mode
+  key-ctrl-p ['] search-hist-up    mode-search bind-mode ;
 
 : bind-prompt-mode ( -- ) \ prompt mode (modal, no parent; unmatched keys append to pbuf)
   keymap-prompt mode-prompt m-keymap !
