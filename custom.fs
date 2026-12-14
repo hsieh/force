@@ -550,7 +550,7 @@ variable search-hist-i        -1 search-hist-i !   \ -1 = not browsing
   then ;
 
 : search-input { c -- }        \ insert at cursor + incremental re-search from the start point
-  c 32 >= if c pat-add-cp  sp-rebuild  then ;
+  c 32 >= c 0x80000000 < and if c pat-add-cp  sp-rebuild  else #bell emit then ;
 : cmd-search-cancel  search-start @ cursor !  mode-pop ;   \ ESC/Ctrl-C: back to the start point
 : cmd-search-accept  pat patlen @ search-hist-push  mode-pop ;   \ Enter: push history + stay at the match
 
@@ -1733,7 +1733,7 @@ variable lp-kill-len 0 lp-kill-len !
 
 \ prompt-mode char input: insert at the cursor (pbpos), readline-consistent
 \ with lp-home/lp-left/pb-backspace (defined here because it needs pb-ins-cp)
-: prompt-input { c -- }  c 32 >= if c pb-ins-cp  then ;
+: prompt-input { c -- }  c 32 >= c 0x80000000 < and if c pb-ins-cp  else #bell emit then ;
 
 : pb-del-at
   pbpos @ pbuflen @ < if
@@ -1898,11 +1898,12 @@ variable lp-create-xt  0 lp-create-xt !
   lp-exit-xt @ ?dup if execute then
   0 prompting !  0 panel-xt !  0 panel-rows !  1 panel-dirty !  mode-pop ;
 : lp-input { c -- }
-  c 32 >= if c pb-ins-cp  lp-refresh  then ;
+  c 32 >= c 0x80000000 < and if c pb-ins-cp  lp-refresh  else #bell emit then ;
 
-\ close the selected item (K-DELETE): only active when the picker has a close action and a selection; a no-op without a close action
+\ close the selected item (K-DELETE): only active when the picker has a close action and a selection;
+\ without a close action, fall back to forward-delete (so Delete edits the query in file/live-grep/refs pickers)
 : lp-close ( -- )
-  lp-close-xt @ 0= if exit then
+  lp-close-xt @ 0= if lp-delete exit then
   lp-nmatches @ lp-sel @ > if
     flist @ lp-starts lp-sel @ cells + @ +  lp-lens lp-sel @ cells + @  lp-close-xt @ execute
     lp-collect-xt @ execute
@@ -4421,7 +4422,8 @@ variable em-off 0 em-off !
   key-ctrl-y ['] sp-yank           mode-search bind-mode
   key-ctrl-l ['] sp-clear          mode-search bind-mode
   key-ctrl-n ['] search-hist-down  mode-search bind-mode
-  key-ctrl-p ['] search-hist-up    mode-search bind-mode ;
+  key-ctrl-p ['] search-hist-up    mode-search bind-mode
+  K-DELETE ['] sp-delete           mode-search bind-mode ;
 
 : bind-prompt-mode ( -- ) \ prompt mode (modal, no parent; unmatched keys append to pbuf)
   keymap-prompt mode-prompt m-keymap !
@@ -4447,7 +4449,8 @@ variable em-off 0 em-off !
   key-ctrl-u ['] pb-kill-start mode-prompt bind-mode
   key-ctrl-w ['] pb-kill-word  mode-prompt bind-mode
   key-ctrl-y ['] pb-yank       mode-prompt bind-mode
-  key-ctrl-l ['] pb-clear      mode-prompt bind-mode ;
+  key-ctrl-l ['] pb-clear      mode-prompt bind-mode
+  K-DELETE ['] pb-delete       mode-prompt bind-mode ;
 
 : bind-listpanel-mode ( -- ) \ list-picker mode (generic: file/buffer filtering)
   keymap-listpanel mode-listpanel m-keymap !
