@@ -1811,7 +1811,7 @@ variable lp-kill-len 0 lp-kill-len !
 : pb-backspace  pbpos @ 0> if  lp-left  pb-del-at  0 pnrows !  then ;   \ delete before the cursor (readline-consistent; no-op at the line start)
 : pb-clear  0 pbuflen !  0 pbpos !  0 pnrows ! ;
 
-: lp-backspace  lp-left  pb-del-at  lp-refresh ;
+: lp-backspace  pbpos @ 0> if  lp-left  pb-del-at  lp-refresh  then ;   \ delete before the cursor; no-op at the start
 
 \ ===== search readline editing (sp-*: operate on pat/patlen/patpos; content edits call sp-rebuild) =====
 : sp-home  0 patpos ! ;
