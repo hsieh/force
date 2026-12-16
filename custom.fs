@@ -4268,6 +4268,7 @@ variable em-off 0 em-off !
   ['] mst-cmd mode-command m-status !
   0 mode-command m-flags !
   [char] 0 ['] fe-line-start  bind-command      \ 0 line start
+  [char] ^ ['] fe-line-first-nonblank bind-command \ ^ first non-blank
   [char] $ ['] fe-line-end    bind-command      \ $ line end
   [char] w ['] fe-word-fwd    bind-command      \ w next word
   [char] b ['] fe-word-back   bind-command      \ b previous word
@@ -4379,6 +4380,7 @@ variable em-off 0 em-off !
   [char] h 1 ['] fe-left        op-motion-register
   [char] l 1 ['] fe-right       op-motion-register
   [char] 0 1 ['] fe-line-start  op-motion-register
+  [char] ^ 1 ['] fe-line-first-nonblank op-motion-register
   [char] $ 4 ['] op-dollar      op-motion-register
   [char] G 3 ['] fe-file-end    op-motion-register
   [char] j 3 ['] fe-down        op-motion-register
